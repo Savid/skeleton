@@ -3,12 +3,32 @@
 package rest
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/go-faster/errors"
 	"github.com/go-faster/jx"
 	ht "github.com/ogen-go/ogen/http"
+	"github.com/ogen-go/ogen/sse"
 )
+
+// encodeStreamEventsOKEvent encodes StreamEventsOKEvent as a Server-Sent Event.
+func encodeStreamEventsOKEvent(event StreamEventsOKEvent) (sse.Event, error) {
+	raw := sse.Event{
+		ID:   event.ID,
+		Type: event.Type,
+	}
+	if v, ok := event.Retry.Get(); ok {
+		retry := time.Duration(v) * time.Millisecond
+		raw.Retry = &retry
+	}
+	e := jx.GetEncoder()
+	defer jx.PutEncoder(e)
+	event.Data.Encode(e)
+	raw.Data = string(e.Bytes())
+	return raw, nil
+}
 
 func encodeGetConfigResponse(response *Config, w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -31,6 +51,50 @@ func encodeGetHealthResponse(response *Health, w http.ResponseWriter) error {
 	response.Encode(e)
 	if _, err := e.WriteTo(w); err != nil {
 		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
+func encodeStreamEventsResponse(ctx context.Context, response *StreamEventsOK, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "text/event-stream")
+	// Event stream must not be cached, otherwise events may be delayed.
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(200)
+
+	enc := sse.NewEncoder(w)
+	// Flush the headers, so that the client does not wait for the first event.
+	if err := enc.Flush(); err != nil {
+		// Headers are already written, so the error can't be reported to the client.
+		return errors.Join(errors.Wrap(err, "flush"), ht.ErrResponseSent)
+	}
+	if response.Events != nil {
+		sender := sse.NewSender(enc, encodeStreamEventsOKEvent)
+
+		// Keep-alive runs concurrently with Events and is stopped once
+		// Events returns by canceling streamCtx.
+		streamCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+
+		keepAlive := response.KeepAlive
+		if keepAlive == nil {
+			keepAlive = func(ctx context.Context, s StreamEventsOKSender) error {
+				return sse.KeepAlive(ctx, s)
+			}
+		}
+		keepAliveDone := make(chan struct{})
+		go func() {
+			defer close(keepAliveDone)
+			_ = keepAlive(streamCtx, sender)
+		}()
+
+		sErr := response.Events(streamCtx, sender)
+		cancel()
+		<-keepAliveDone
+		if sErr != nil {
+			// Response is already sent, so the error can't be reported to the client.
+			return errors.Join(errors.Wrap(sErr, "write events"), ht.ErrResponseSent)
+		}
 	}
 
 	return nil

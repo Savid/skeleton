@@ -13,10 +13,12 @@ import (
 // to api/openapi.yaml and running `make generate` fails the build until its
 // method is added here.
 type operations struct {
-	log     *slog.Logger
-	name    string
-	version string
-	now     func() time.Time
+	log            *slog.Logger
+	name           string
+	version        string
+	now            func() time.Time
+	streamInterval time.Duration
+	shutdown       <-chan struct{}
 }
 
 var _ rest.Handler = (*operations)(nil)

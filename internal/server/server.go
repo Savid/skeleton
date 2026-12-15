@@ -64,25 +64,25 @@ func (c Config) withDefaults() Config {
 
 // Server serves /api/v1, the OpenAPI spec and the web UI on one listener.
 type Server struct {
-	log      *slog.Logger
-	cfg      Config
-	ops      *operations
-	http     *http.Server
-	shutdown chan struct{}
+	log  *slog.Logger
+	cfg  Config
+	http *http.Server
 }
 
-// New builds the route table. Hand-routed operations (event streams, which
-// ogen cannot generate) are registered next to the ogen server's /api/v1/
-// catch-all; ServeMux sends each request to its most specific pattern.
+// New builds the route table for the generated API, spec and UI.
 func New(log *slog.Logger, cfg Config, assets fs.FS) (*Server, error) {
 	cfg = cfg.withDefaults()
 	// Every line the server logs inside a request carries that request's ID.
 	log = slog.New(requestIDHandler{log.Handler()})
-	s := &Server{log: log, cfg: cfg, shutdown: make(chan struct{})}
-	s.ops = &operations{log: log, name: cfg.Name, version: cfg.Version, now: cfg.Now}
+	s := &Server{log: log, cfg: cfg}
+	shutdown := make(chan struct{})
+	ops := &operations{
+		log: log, name: cfg.Name, version: cfg.Version, now: cfg.Now,
+		streamInterval: cfg.StreamInterval, shutdown: shutdown,
+	}
 
 	generated, err := rest.NewServer(
-		s.ops,
+		ops,
 		rest.WithErrorHandler(s.handleError),
 		rest.WithNotFound(func(w http.ResponseWriter, _ *http.Request) {
 			writeProblem(w, problem(http.StatusNotFound, "no such API route"))
@@ -98,14 +98,13 @@ func New(log *slog.Logger, cfg Config, assets fs.FS) (*Server, error) {
 
 	// The page carries the configuration the API also serves, so the UI's
 	// first render does not wait for a request.
-	app, err := ui.Handler(log, assets, func() ([]byte, error) { return s.ops.config().MarshalJSON() })
+	app, err := ui.Handler(log, assets, func() ([]byte, error) { return ops.config().MarshalJSON() })
 	if err != nil {
 		return nil, fmt.Errorf("ui: %w", err)
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/stream", s.streamEvents)
-	mux.Handle("/api/v1/", generated)
+	mux.Handle("/api/v1/", withStreamDeadlines(generated))
 	mux.HandleFunc("GET /openapi.yaml", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
 		_, _ = w.Write(api.Spec)
@@ -123,7 +122,7 @@ func New(log *slog.Logger, cfg Config, assets fs.FS) (*Server, error) {
 		// themselves.
 	}
 	// Shutdown waits for handlers to return; event streams end on this.
-	s.http.RegisterOnShutdown(func() { close(s.shutdown) })
+	s.http.RegisterOnShutdown(func() { close(shutdown) })
 
 	return s, nil
 }

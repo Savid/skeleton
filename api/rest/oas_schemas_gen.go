@@ -3,11 +3,13 @@
 package rest
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"time"
 
 	"github.com/go-faster/errors"
+	"github.com/ogen-go/ogen/sse"
 )
 
 func (s *ProblemStatusCode) Error() string {
@@ -114,6 +116,52 @@ func (s *HealthStatus) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+// NewOptInt returns new OptInt with value set to v.
+func NewOptInt(v int) OptInt {
+	return OptInt{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptInt is optional int.
+type OptInt struct {
+	Value int
+	Set   bool
+}
+
+// IsSet returns true if OptInt was set.
+func (o OptInt) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptInt) Reset() {
+	var v int
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptInt) SetTo(v int) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptInt) Get() (v int, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptInt) Or(d int) int {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
 }
 
 // NewOptString returns new OptString with value set to v.
@@ -292,4 +340,78 @@ func (s *ProblemStatusCode) SetStatusCode(val int) {
 // SetResponse sets the value of Response.
 func (s *ProblemStatusCode) SetResponse(val Problem) {
 	s.Response = val
+}
+
+// StreamEventsOKSender sends events to the StreamEventsOK SSE stream.
+type StreamEventsOKSender interface {
+	sse.Sender[StreamEventsOKEvent]
+}
+
+// StreamEventsOK is a Server-Sent Events response stream.
+type StreamEventsOK struct {
+	// Events writes the stream events.
+	//
+	// It is called by the generated server after the response headers are
+	// sent, until it returns. A nil Events sends an empty stream.
+	//
+	// Events is not used by the generated client.
+	Events func(ctx context.Context, s StreamEventsOKSender) error
+	// KeepAlive keeps an idle connection open while Events runs. It is called
+	// concurrently with Events and shares the same sender, which is safe for
+	// concurrent use. It should return when its context is canceled, which
+	// happens once Events returns.
+	//
+	// If nil, a "keep-alive" comment is sent every [sse.DefaultKeepAliveInterval].
+	// Set it to a function that returns immediately to disable keep-alive.
+	//
+	// KeepAlive is not used by the generated client.
+	KeepAlive func(ctx context.Context, s StreamEventsOKSender) error
+}
+
+// StreamEventsOKEvent is a parsed Server-Sent Event.
+type StreamEventsOKEvent struct {
+	ID    string `json:"id"`
+	Type  string `json:"event"`
+	Data  Health `json:"data"`
+	Retry OptInt `json:"retry"`
+}
+
+// GetID returns the value of ID.
+func (s *StreamEventsOKEvent) GetID() string {
+	return s.ID
+}
+
+// GetType returns the value of Type.
+func (s *StreamEventsOKEvent) GetType() string {
+	return s.Type
+}
+
+// GetData returns the value of Data.
+func (s *StreamEventsOKEvent) GetData() Health {
+	return s.Data
+}
+
+// GetRetry returns the value of Retry.
+func (s *StreamEventsOKEvent) GetRetry() OptInt {
+	return s.Retry
+}
+
+// SetID sets the value of ID.
+func (s *StreamEventsOKEvent) SetID(val string) {
+	s.ID = val
+}
+
+// SetType sets the value of Type.
+func (s *StreamEventsOKEvent) SetType(val string) {
+	s.Type = val
+}
+
+// SetData sets the value of Data.
+func (s *StreamEventsOKEvent) SetData(val Health) {
+	s.Data = val
+}
+
+// SetRetry sets the value of Retry.
+func (s *StreamEventsOKEvent) SetRetry(val OptInt) {
+	s.Retry = val
 }

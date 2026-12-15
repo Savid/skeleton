@@ -22,6 +22,14 @@ type Handler interface {
 	//
 	// GET /api/v1/health
 	GetHealth(ctx context.Context) (*Health, error)
+	// StreamEvents implements streamEvents operation.
+	//
+	// Server-sent events, each carrying a whole object. `health`: a `Health`, sent on connect and then
+	// every few seconds. A `: ping` comment keeps idle connections open. Every event is complete, so a
+	// client that reconnects needs no resume cursor.
+	//
+	// GET /api/v1/stream
+	StreamEvents(ctx context.Context) (*StreamEventsOK, error)
 	// NewError creates *ProblemStatusCode from error returned by handler.
 	//
 	// Used for common default response.

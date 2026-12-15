@@ -1,59 +1,44 @@
 package server
 
 import (
-	"net/http"
+	"context"
 	"time"
+
+	"github.com/ogen-go/ogen/sse"
+
+	"github.com/savid/skeleton/api/rest"
 )
 
-const (
-	// streamKeepalive is shorter than common proxy idle timeouts.
-	streamKeepalive = 15 * time.Second
-	// streamRetry is the reconnect delay sent to clients.
-	streamRetry = 2 * time.Second
-)
+// StreamEvents sends complete snapshots, so reconnecting needs no resume cursor.
+func (a *operations) StreamEvents(context.Context) (*rest.StreamEventsOK, error) {
+	return &rest.StreamEventsOK{
+		Events: a.sendHealth,
+		KeepAlive: func(ctx context.Context, sender rest.StreamEventsOKSender) error {
+			// ogen supplies the colon. Keep the spec's ": ping" comment.
+			return sse.KeepAliveEvery(ctx, sender, 15*time.Second, " ping")
+		},
+	}, nil
+}
 
-// streamEvents serves streamEvents: a `health` event on connect and every
-// StreamInterval. Replace or extend it with the events your domain publishes;
-// every event is complete, so there is no resume cursor.
-func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-
-	sse, err := startSSE(w, streamRetry)
-	if err != nil {
-		return
+func (a *operations) sendHealth(ctx context.Context, sender rest.StreamEventsOKSender) error {
+	event := rest.StreamEventsOKEvent{Type: "health", Data: *a.health(), Retry: rest.NewOptInt(2000)}
+	if err := sender.Send(ctx, event); err != nil {
+		return err
 	}
 
-	send := func() bool {
-		data, encodeErr := s.ops.health().MarshalJSON()
-		if encodeErr != nil {
-			s.log.ErrorContext(ctx, "encode health", "error", encodeErr)
+	ticker := time.NewTicker(a.streamInterval)
+	defer ticker.Stop()
 
-			return false
-		}
-
-		return sse.event("health", data) == nil
-	}
-
-	if !send() {
-		return
-	}
-
-	keepalive := time.NewTicker(streamKeepalive)
-	defer keepalive.Stop()
-
-	health := time.NewTicker(s.cfg.StreamInterval)
-	defer health.Stop()
-
-	for ok := true; ok; {
+	for {
 		select {
 		case <-ctx.Done():
-			return
-		case <-s.shutdown:
-			return
-		case <-keepalive.C:
-			ok = sse.ping() == nil
-		case <-health.C:
-			ok = send()
+			return nil
+		case <-a.shutdown:
+			return nil
+		case <-ticker.C:
+			if err := sender.Send(ctx, rest.StreamEventsOKEvent{Type: "health", Data: *a.health()}); err != nil {
+				return err
+			}
 		}
 	}
 }
