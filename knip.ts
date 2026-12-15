@@ -11,6 +11,7 @@ export default {
   // bare binaries; every name here is a script in web/package.json.
   ignoreBinaries: ['lint', 'typecheck', 'build-storybook'],
   workspaces: {
+    '.': { entry: ['scripts/init.mjs'] },
     web: {
       entry: ['src/routes/**/*.tsx'],
       project: ['src/**/*.{ts,tsx,css,mdx}'],

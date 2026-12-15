@@ -1,7 +1,4 @@
-# Weekly, grouped bumps for what is pinned by digest or commit: the
-# Dockerfile's base images and CI's actions. Go and npm packages are updated
-# by hand, all at once, behind pnpm's release-age and trust policies and make
-# check. A release must be three days old (cooldown) before it is proposed.
+# Weekly grouped updates. Keep Go and pnpm toolchain versions in sync by hand.
 version: 2
 updates:
   - package-ecosystem: docker
@@ -31,3 +28,31 @@ updates:
     groups:
       actions:
         patterns: ['*']
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      go-modules:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: go
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      storybook:
+        patterns: ['storybook', '@storybook/*', 'eslint-plugin-storybook']
+      web:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: pnpm

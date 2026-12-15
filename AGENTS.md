@@ -11,7 +11,7 @@ Run `pnpm install` at the repo root first. `make help` lists every target.
 ```bash
 make lint test      # both sides; lint-go/test-go or lint-web/test-web for one, lint-api for the spec
 make generate       # regenerate api/rest and web/src/api from api/openapi.yaml
-make check          # lint, generate-check, test, govulncheck, tidy-check
+make check          # lint, generate-check, test, govulncheck, pnpm audit, tidy-check
 make smoke          # build with the real UI and check the served page in Chromium
 make fmt            # gofumpt, goimports, prettier
 make run            # build and serve on 127.0.0.1:8080 with whatever web/dist holds
@@ -29,8 +29,8 @@ make build WEB=1    # build the binary with the real UI embedded
   pnpm in `packageManager` (not `devEngines.packageManager`, which a global
   pnpm 10 ignores, so it never switches) and the `Dockerfile`. Images, the
   Dockerfile frontend included, are pinned by tag and digest, actions by
-  commit; Dependabot proposes weekly bumps of both, except the Go and pnpm
-  image versions, which move with their other pins.
+  commit. Dependabot proposes weekly updates for both and for Go and web
+  packages. Update Go and pnpm image versions with their other pins.
 - Run Go through `make`. Run directly, Go needs `GOWORK=off` and a `web/dist`
   for `web/embed.go`: `make web-placeholder` creates a stub. Never commit
   `web/dist`.
@@ -60,11 +60,10 @@ make build WEB=1    # build the binary with the real UI embedded
   `default` response is the RFC 9457 `Problem`. A handler returns
   `problem(status, detail)` as its error for a client error; any other error
   is logged and answered as a 500.
-- ogen cannot serve `text/event-stream`, so an event stream is declared in the
-  spec and hand-routed in `internal/server/server.go`. `TestEveryOperationIsServed`
-  fails until every operation is served with its declared content type. To add
-  an event: add its schema to the stream's response in the spec, send it from
-  `internal/server/stream.go`, and handle it in `web/src/hooks/useEventStream`.
+- ogen generates the SSE route, sender and encoder. Implement events in
+  `internal/server/stream.go` and validate them in `web/src/hooks/useEventStream`.
+  For operations with path parameters or a request body, provide an example
+  keyed by operation ID in `TestEveryOperationIsServed`.
 - Before routing (`internal/server/security.go`), a request whose Host is not
   an IP, localhost, the `-listen` host or an `-allowed-host` name is refused
   (DNS rebinding), and so is a browser's cross-origin POST, PUT, PATCH or

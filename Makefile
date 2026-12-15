@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help build image run check audit smoke lint lint-go lint-web lint-api generate generate-check vuln tidy-check fmt test test-go test-web storybook install-frontend build-web web-assets web-placeholder clean
+.PHONY: help init build image run check audit audit-web smoke lint lint-go lint-web lint-api generate generate-check vuln tidy-check fmt test test-go test-web storybook install-frontend build-web web-assets web-placeholder clean
 
 BIN_DIR ?= build/bin
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -16,6 +16,14 @@ WEB ?= 0
 help:
 	@sed -n 's/^## //p' $(MAKEFILE_LIST)
 
+## init: rename a clean template checkout (NAME=myapp MODULE=github.com/your-org/myapp)
+init: export NAME := $(value NAME)
+init: export MODULE := $(value MODULE)
+init: install-frontend
+	pnpm exec node scripts/init.mjs
+	@$(MAKE) --no-print-directory generate
+	@$(MAKE) --no-print-directory fmt
+
 ## build: compile skeletond into build/bin (WEB=1 embeds the real UI)
 build: web-assets
 	$(GO_BUILD) -o $(BIN_DIR)/skeletond ./cmd/skeletond
@@ -28,8 +36,8 @@ image:
 run: build
 	$(BIN_DIR)/skeletond -listen $(LISTEN)
 
-## check: lint, generated-code check, tests, govulncheck and tidy check
-check: lint generate-check test vuln tidy-check
+## check: lint, generated-code check, tests, dependency audits and tidy check
+check: lint generate-check test vuln audit-web tidy-check
 
 ## audit: check, then the smoke test of the built binary
 audit: check smoke
@@ -67,6 +75,10 @@ generate-check: generate
 ## vuln: report known vulnerabilities in the Go dependency graph
 vuln: web-placeholder
 	$(GO) tool govulncheck ./...
+
+## audit-web: report advisories in the workspace, including build tools
+audit-web: install-frontend
+	pnpm audit
 
 ## tidy-check: fail if go.mod or go.sum would change under go mod tidy
 tidy-check: web-placeholder
