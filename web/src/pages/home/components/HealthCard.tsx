@@ -1,12 +1,14 @@
-import type { JSX } from 'react';
+import { use, type JSX } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getHealthOptions } from '@/api/@tanstack/react-query.gen';
 import { StatusBadge } from '@/components/Feedback/StatusBadge';
+import { StreamConnectionContext } from '@/hooks/useEventStream';
 import { formatAge } from '@/lib/format';
 import type { HealthCardProps } from './HealthCard.types';
 
 /** The server's health: version and when it last answered. The event stream keeps it fresh. */
 export function HealthCard({ now }: HealthCardProps): JSX.Element {
+  const connection = use(StreamConnectionContext);
   const health = useQuery(getHealthOptions());
 
   return (
@@ -19,6 +21,8 @@ export function HealthCard({ now }: HealthCardProps): JSX.Element {
           <StatusBadge>connecting</StatusBadge>
         ) : health.isError ? (
           <StatusBadge tone="danger">unreachable</StatusBadge>
+        ) : connection === 'reconnecting' ? (
+          <StatusBadge tone="warn">stale</StatusBadge>
         ) : (
           <StatusBadge tone="ok">{health.data.status}</StatusBadge>
         )}

@@ -1,17 +1,21 @@
-import { useEffect, useState } from 'react';
+import { createContext, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { z } from 'zod/mini';
 import { getHealthQueryKey } from '@/api/@tanstack/react-query.gen';
 import { zHealth } from '@/api/zod.gen';
 
-/** The `streamEvents` operation. It is hand-routed, so there is no generated hook. */
+/** The `streamEvents` operation. EventSource dispatches named events directly. */
 export const EVENT_STREAM_URL = '/api/v1/stream';
 
+// Three missed health snapshots also catch a silently stalled connection.
+const HEALTH_TIMEOUT_MS = 15_000;
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 30_000;
 
 /** `live` once an event has arrived; `reconnecting` after the stream dropped. */
 export type StreamConnection = 'connecting' | 'live' | 'reconnecting';
+
+export const StreamConnectionContext = createContext<StreamConnection>('connecting');
 
 /**
  * Subscribes to the server's event stream while mounted, once for the whole
@@ -32,6 +36,7 @@ export function useEventStream(): StreamConnection {
     let closed = false;
 
     const disconnect = (): void => {
+      clearTimeout(timer);
       listeners?.abort();
       source?.close();
       source = undefined;
@@ -41,9 +46,15 @@ export function useEventStream(): StreamConnection {
       const health = parse(zHealth, 'health', message.data);
       if (!health) return;
 
+      clearTimeout(timer);
+      timer = setTimeout(onError, HEALTH_TIMEOUT_MS);
       attempt = 0;
       setConnection('live');
-      queryClient.setQueryData(getHealthQueryKey(), health);
+
+      // A pending GET could overwrite this snapshot when it finishes.
+      const queryKey = getHealthQueryKey();
+      void queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData(queryKey, health);
     };
 
     // EventSource retries some failures itself and gives up on others; one
@@ -59,6 +70,7 @@ export function useEventStream(): StreamConnection {
     };
 
     function connect(): void {
+      timer = setTimeout(onError, HEALTH_TIMEOUT_MS);
       listeners = new AbortController();
       source = new EventSource(EVENT_STREAM_URL);
       source.addEventListener('health', onHealth, { signal: listeners.signal });
@@ -69,7 +81,6 @@ export function useEventStream(): StreamConnection {
 
     return () => {
       closed = true;
-      clearTimeout(timer);
       disconnect();
     };
   }, [queryClient]);

@@ -78,6 +78,8 @@ func TestRoutes(t *testing.T) {
 		{http.MethodGet, "/some/client/route", http.StatusOK, "text/html; charset=utf-8"},
 		{http.MethodGet, "/openapi.yaml", http.StatusOK, "application/yaml"},
 		{http.MethodGet, "/api/v1/missing", http.StatusNotFound, "application/problem+json"},
+		{http.MethodPost, "/orders/123", http.StatusMethodNotAllowed, "text/plain; charset=utf-8"},
+		{http.MethodPost, "/api/v1/stream", http.StatusMethodNotAllowed, "application/problem+json"},
 		{http.MethodPost, "/api/v1/health", http.StatusMethodNotAllowed, "application/problem+json"},
 	} {
 		rec := get(t, h, tc.method, tc.path)
