@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
+import { StreamConnectionContext } from '@/hooks/useEventStream';
 import { healthHandlers } from '@/test-utils/handlers';
 import { NOW_MS } from '@/test-utils/time';
 import { HealthCard } from './HealthCard';
@@ -25,6 +26,20 @@ export const Loading: Story = {
   parameters: { msw: { handlers: [healthHandlers.pending] } },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('status')).toHaveTextContent("Loading the server's health…");
+  },
+};
+
+export const Stale: Story = {
+  decorators: [
+    Story => (
+      <StreamConnectionContext value="reconnecting">
+        <Story />
+      </StreamConnectionContext>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('stale')).toHaveAttribute('data-tone', 'warn');
+    await expect(canvas.getByText('0.1.0')).toBeInTheDocument();
   },
 };
 

@@ -12,7 +12,7 @@ Clone it as a base, or lift a part below. Rules and layout:
 
 ## Quick start
 
-Go 1.27 and golangci-lint 2.15 (`.tool-versions`), and pnpm 12
+Go 1.27 and golangci-lint 2.16 (`.tool-versions`), and pnpm 12
 ([standalone install](https://pnpm.io/installation) needs no Node). pnpm
 downloads the Node 26 that `package.json` pins (`devEngines`) and runs every
 pnpm command and `make` target with it; a bare `node` or an editor uses
@@ -21,13 +21,13 @@ Behind a proxy or offline, set pnpm's `nodeDownloadMirrors`.
 
 ```bash
 pnpm install
+pnpm --dir web exec playwright install --only-shell chromium
 make build WEB=1 && build/bin/skeletond   # http://127.0.0.1:8080; -h lists flags
-make check                                # what CI runs
+make audit                                # checks and a Chromium smoke test
 ```
 
 UI work: `make run` and `pnpm --dir web dev` (:5173, proxies `/api/`).
-`make storybook` (:6006). Browser tests need
-`pnpm --dir web exec playwright install chromium`. `make help` lists targets.
+`make storybook` (:6006). `make help` lists targets.
 
 ## Parts
 
@@ -59,13 +59,14 @@ What each does, and where it lives.
 - **Request IDs.** `X-Request-Id` (the proxy's or a new one) is echoed and
   added to every log line in the request; access log at debug, warn on 5xx.
   `internal/server/{requestid,accesslog}.go`. Stdlib only.
-- **Event stream.** SSE, hand-routed beside ogen; a contract test fails if any
-  spec operation isn't served with its declared content type. The UI opens one
-  `EventSource`, validates each event and writes it into the query cache,
-  reconnecting with backoff. `internal/server/{sse,stream,contract_test}.go`,
+- **Event stream.** ogen routes and encodes SSE. The UI validates each
+  snapshot and cancels pending health reads before updating the query cache.
+  After a disconnect or 15 seconds without a valid snapshot it marks the
+  last answer stale and reconnects with backoff.
+  `internal/server/{sse,stream,contract_test}.go`,
   `web/src/hooks/useEventStream/`.
 - **Embedded SPA.** `web/dist` embedded; index fallback for client routes, 404
-  for `/api/` and missing files, immutable `assets/`. `web/embed.go`,
+  for `/api/` and missing assets, immutable `assets/`. `web/embed.go`,
   `internal/ui/`. Stdlib only.
 - **Import boundaries.** Who may import what, as a Go test, with lint twins.
   `internal/testutil/importguard/`, `api/generation_test.go`, `.golangci.yml`
@@ -81,15 +82,19 @@ What each does, and where it lives.
   each colour scheme, failing on accessibility violations, console errors and
   unmocked `/api/` calls; MSW handlers shared by both; the event stream's
   schedule on a fake clock (`testing/synctest`); and `make smoke`, the built
-  binary's page in Chromium. `web/vitest.config.ts`, `web/.storybook/`,
+  binary's page in Chromium with a 150 KiB gzip budget for production JS.
+  `web/vitest.config.ts`, `web/.storybook/`,
   `web/src/test-utils/`, `web/e2e/`.
 - **Lint.** golangci-lint, eslint (React Compiler, token-only classes, zero
-  warnings), prettier, knip, Redocly, govulncheck, tidy check. `.golangci.yml`,
+  warnings), prettier, knip, Redocly, govulncheck, pnpm audit, tidy check.
+  `.golangci.yml`,
   `web/eslint.config.js`, `knip.ts`, `.redocly.yaml`.
 - **Image and CI.** Static binary on distroless, nonroot, cross-built for any
   architecture without emulation; base images pinned by digest and actions by
-  commit, with weekly grouped Dependabot bumps (`.github/dependabot.yml`). Reached by a name (a proxy, a service name), the container needs
-  `-allowed-host <name>`. CI runs api, go, web and image jobs and builds the
+  commit, with weekly grouped Dependabot updates for images, actions, Go
+  modules and web packages (`.github/dependabot.yml`). Reached by a name
+  (a proxy, a service name), the container needs `-allowed-host <name>`.
+  CI runs api, go, web and image jobs and builds the
   image without pushing it. `Dockerfile`, `.github/workflows/ci.yml`.
 - **Agent guidance.** `AGENTS.md`, `web/AGENTS.md`, `web/.claude/rules/`,
   `.agents/skills/` (also `.claude/skills`).
@@ -99,10 +104,17 @@ tracing, environment or file configuration (flags only), image publishing.
 
 ## Renaming
 
-`git grep -il skeleton` lists every file that names it; replace the name in
-each (the `go.mod` module path `github.com/savid/skeleton` reaches every
-import, `importguard.go` and `.golangci.yml`), rename `cmd/skeletond/`, then run
-`make generate`.
+In a clean checkout, run the following once. Use a lowercase application
+name, without the daemon's final `d`.
+
+```bash
+make init NAME=myapp MODULE=github.com/your-org/myapp
+```
+
+This renames the daemon to `myappd`, rewrites imports, build files and UI
+names, then regenerates and formats the code. Review the changes and update
+`.github/CODEOWNERS` for your team. Commit the rename before `make audit`
+because the generated-code check compares against Git.
 
 The health check is the placeholder domain: `getHealth` and `Health` in the
 spec, the stream's `health` event (`internal/server/stream.go`), `HomePage` and

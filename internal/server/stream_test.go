@@ -2,8 +2,10 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -31,8 +33,8 @@ func TestStreamEvents(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		frames := readUntilPing(t, openStream(t))
 
-		if len(frames) < 2 || frames[0] != (frame{0, "retry: 2000"}) || frames[1] != (frame{0, "event: health"}) {
-			t.Fatalf("stream opened with %v, want the retry hint then a health event at once", frames)
+		if len(frames) < 2 || frames[0] != (frame{0, "event: health"}) || frames[1] != (frame{0, "retry: 2000"}) {
+			t.Fatalf("stream opened with %v, want a health event with the retry hint at once", frames)
 		}
 
 		// The third interval's health event ties with the ping, so it may
@@ -136,4 +138,48 @@ func healthTimes(t *testing.T, frames []frame) []time.Duration {
 	}
 
 	return times
+}
+
+// The client holds the stream open throughout shutdown. A handler waiting
+// only on the request context would make Shutdown time out.
+func TestShutdownWithActiveStream(t *testing.T) {
+	t.Parallel()
+
+	s := newTestServer(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", s.cfg.Listen)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, ln) }()
+
+	client := &http.Client{Timeout: 2 * shutdownTimeout}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+ln.Addr().String()+"/api/v1/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	lines := bufio.NewScanner(resp.Body)
+	if !lines.Scan() || lines.Text() != "event: health" || resp.Header.Get("X-Accel-Buffering") != "no" {
+		t.Fatal("expected a live, unbuffered stream")
+	}
+
+	cancel()
+	if serveErr := <-done; serveErr != nil {
+		t.Fatal(serveErr)
+	}
+
+	if _, readErr := io.Copy(io.Discard, resp.Body); readErr != nil {
+		t.Fatalf("stream did not end cleanly: %v", readErr)
+	}
 }

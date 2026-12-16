@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/ogen-go/ogen/ogenerrors"
 
 	"github.com/savid/skeleton/api/rest"
 )
@@ -78,6 +81,8 @@ func TestRoutes(t *testing.T) {
 		{http.MethodGet, "/some/client/route", http.StatusOK, "text/html; charset=utf-8"},
 		{http.MethodGet, "/openapi.yaml", http.StatusOK, "application/yaml"},
 		{http.MethodGet, "/api/v1/missing", http.StatusNotFound, "application/problem+json"},
+		{http.MethodPost, "/orders/123", http.StatusMethodNotAllowed, "text/plain; charset=utf-8"},
+		{http.MethodPost, "/api/v1/stream", http.StatusMethodNotAllowed, "application/problem+json"},
 		{http.MethodPost, "/api/v1/health", http.StatusMethodNotAllowed, "application/problem+json"},
 	} {
 		rec := get(t, h, tc.method, tc.path)
@@ -134,6 +139,30 @@ func TestProblemBody(t *testing.T) {
 
 	if p.Status != http.StatusNotFound || p.Title != "Not Found" || p.Detail.Value != "no such API route" {
 		t.Errorf("problem = %+v", p)
+	}
+}
+
+// ogen 1.27 hands bad parameters and request bodies to NewError: they stay
+// client errors, while anything else is a 500 without detail.
+func TestNewErrorKeepsClientErrors(t *testing.T) {
+	t.Parallel()
+
+	ops := &operations{log: slog.New(slog.DiscardHandler)}
+	cause := errors.New("invalid character")
+
+	for _, tc := range []struct {
+		err    error
+		status int
+		detail bool
+	}{
+		{&ogenerrors.DecodeRequestError{Err: cause}, http.StatusBadRequest, true},
+		{&ogenerrors.DecodeParamsError{Err: cause}, http.StatusBadRequest, true},
+		{cause, http.StatusInternalServerError, false},
+	} {
+		got := ops.NewError(t.Context(), tc.err)
+		if got.StatusCode != tc.status || got.Response.Status != tc.status || got.Response.Detail.Set != tc.detail {
+			t.Errorf("NewError(%T) = %d %+v", tc.err, got.StatusCode, got.Response)
+		}
 	}
 }
 

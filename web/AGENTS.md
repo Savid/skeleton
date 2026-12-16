@@ -2,7 +2,7 @@
 
 The UI: Vite, React 19, TypeScript, Tailwind CSS 4, TanStack Router (file
 routes) and Query, a hey-api client with Zod (mini) schemas, Vitest, and
-Storybook 10 with MSW.
+Storybook 11 with MSW.
 
 ## Commands
 
@@ -34,7 +34,7 @@ pnpm format
 - Placement: used by one page → `src/pages/<section>/components/<Name>.tsx`
   or `src/pages/<section>/hooks/`; used by more → `src/components/<Category>/<Name>/`
   or `src/hooks/use<Name>/`, with an `index.ts` that exports only the component
-  or hook.
+  or hook (and a context the hook provides).
 - A component or page is `<Name>.tsx`, `<Name>.types.ts` (props, with doc
   comments), `<Name>.test.tsx` and `<Name>.stories.tsx`.
 - `src/lib/`: modules without React (client setup, config, formatting,
@@ -62,7 +62,7 @@ pnpm format
   `@/api/zod.gen`. Never `fetch` in a component or an effect.
 - `useEventStream`, mounted once in `__root.tsx`, is the only `EventSource`. It
   validates each event with its generated schema and writes it into the query
-  cache: `setQueryData` when the event is the whole value, `invalidateQueries`
+  cache. Cancel pending reads before `setQueryData` for a full snapshot. Use `invalidateQueries`
   when it only says something changed. Add new events there; components keep
   reading through `useQuery`.
 - The query client's `staleTime` is 30 s because the stream keeps the cache

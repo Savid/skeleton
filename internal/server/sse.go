@@ -1,76 +1,71 @@
 package server
 
 import (
-	"bytes"
 	"errors"
-	"fmt"
 	"net/http"
 	"time"
 )
 
-// sseWriteTimeout bounds each frame write, so a stalled client is dropped
-// instead of holding its handler open.
+// sseWriteTimeout bounds each stream write and flush, so a stalled client
+// cannot hold a connection open past shutdownTimeout. Keep it shorter.
 const sseWriteTimeout = 5 * time.Second
 
-// sseWriter writes text/event-stream frames and flushes each one.
-type sseWriter struct {
-	w  http.ResponseWriter
-	rc *http.ResponseController
+// ogen flushes the headers and each SSE frame. Bound each write through
+// its flush, leaving the connection free to idle between events.
+func withStreamDeadlines(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(&streamWriter{ResponseWriter: w, rc: http.NewResponseController(w)}, r)
+	})
 }
 
-// startSSE commits the response to an event stream and tells the client how
-// long to wait before reconnecting.
-func startSSE(w http.ResponseWriter, retry time.Duration) (*sseWriter, error) {
-	h := w.Header()
-	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-cache")
-	// Stop reverse proxies such as nginx from buffering the stream.
-	h.Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
-
-	s := &sseWriter{w: w, rc: http.NewResponseController(w)}
-
-	return s, s.write(fmt.Appendf(nil, "retry: %d\n\n", retry.Milliseconds()))
+type streamWriter struct {
+	http.ResponseWriter
+	rc        *http.ResponseController
+	streaming bool
 }
 
-// event sends one named event. data must be a single line, such as compact JSON.
-func (s *sseWriter) event(name string, data []byte) error {
-	if bytes.ContainsAny(data, "\r\n") {
-		return errors.New("event data contains a newline")
+func (w *streamWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *streamWriter) WriteHeader(status int) {
+	w.streaming = w.Header().Get("Content-Type") == "text/event-stream"
+	if w.streaming {
+		w.Header().Set("X-Accel-Buffering", "no")
 	}
 
-	frame := make([]byte, 0, len(name)+len(data)+16)
-	frame = append(frame, "event: "...)
-	frame = append(frame, name...)
-	frame = append(frame, "\ndata: "...)
-	frame = append(frame, data...)
-	frame = append(frame, "\n\n"...)
-
-	return s.write(frame)
+	w.ResponseWriter.WriteHeader(status)
 }
 
-// ping sends a comment, which clients ignore, to keep idle connections open.
-func (s *sseWriter) ping() error {
-	return s.write([]byte(": ping\n\n"))
+func (w *streamWriter) deadline(at time.Time) error {
+	err := w.rc.SetWriteDeadline(at)
+	if errors.Is(err, http.ErrNotSupported) {
+		return nil
+	}
+
+	return err
 }
 
-func (s *sseWriter) write(frame []byte) error {
-	if err := s.rc.SetWriteDeadline(time.Now().Add(sseWriteTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		return fmt.Errorf("set write deadline: %w", err)
+func (w *streamWriter) Write(p []byte) (int, error) {
+	if w.streaming {
+		if err := w.deadline(time.Now().Add(sseWriteTimeout)); err != nil {
+			return 0, err
+		}
 	}
 
-	if _, err := s.w.Write(frame); err != nil {
-		return fmt.Errorf("write event: %w", err)
+	return w.ResponseWriter.Write(p)
+}
+
+func (w *streamWriter) FlushError() error {
+	if !w.streaming {
+		return w.rc.Flush()
 	}
 
-	if err := s.rc.Flush(); err != nil {
-		return fmt.Errorf("flush event: %w", err)
+	if err := w.deadline(time.Now().Add(sseWriteTimeout)); err != nil {
+		return err
 	}
 
-	// Clear the deadline so it cannot fire while the stream is idle.
-	if err := s.rc.SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		return fmt.Errorf("clear write deadline: %w", err)
+	if err := w.rc.Flush(); err != nil {
+		return err
 	}
 
-	return nil
+	return w.deadline(time.Time{})
 }

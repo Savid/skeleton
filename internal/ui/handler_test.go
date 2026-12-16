@@ -1,12 +1,16 @@
 package ui
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -43,7 +47,8 @@ func TestHandler(t *testing.T) {
 	}{
 		{name: "root serves index with config", path: "/", status: http.StatusOK, body: injected, cache: "no-cache"},
 		{name: "client route falls back to index", path: "/items/42", status: http.StatusOK, body: injected, cache: "no-cache"},
-		{name: "directory falls back to index", path: "/assets/nested", status: http.StatusOK, body: "<title>app</title>", cache: "no-cache"},
+		{name: "asset directory", path: "/assets/nested", status: http.StatusNotFound},
+		{name: "missing extensionless asset", path: "/assets/gone", status: http.StatusNotFound},
 		{name: "fingerprinted asset is immutable", path: "/assets/app-1.js", status: http.StatusOK, body: "console.log(1)", cache: "public, max-age=31536000, immutable"},
 		{name: "static file", path: "/favicon.svg", status: http.StatusOK, body: "<svg/>"},
 		{name: "missing file is not the app", path: "/favicon.ico", status: http.StatusNotFound},
@@ -184,4 +189,55 @@ func TestContentSecurityPolicy(t *testing.T) {
 			}
 		})
 	}
+}
+
+func FuzzConfigScript(f *testing.F) {
+	f.Add("</script><script>", "a&b")
+	f.Add("name", "\n\"\\")
+	f.Fuzz(func(t *testing.T, name, version string) {
+		var buf bytes.Buffer
+		encoder := json.NewEncoder(&buf)
+		encoder.SetEscapeHTML(false)
+		if err := encoder.Encode(map[string]string{"name": name, "version": version}); err != nil {
+			t.Fatal(err)
+		}
+
+		input := buf.Bytes()
+		script := configScript(input)
+		if strings.ContainsAny(script, "<>&") {
+			t.Fatal("unescaped HTML in script")
+		}
+
+		var got, want map[string]string
+		payload := strings.TrimSuffix(strings.TrimPrefix(script, "window.__CONFIG__="), ";")
+		if json.Unmarshal(input, &want) != nil || json.Unmarshal([]byte(payload), &got) != nil || !maps.Equal(want, got) {
+			t.Fatal("injection changed the configuration")
+		}
+	})
+}
+
+func FuzzReservedPaths(f *testing.F) {
+	f.Add("missing")
+	f.Add("nested/../missing")
+	f.Add("gone.js")
+	f.Fuzz(func(t *testing.T, suffix string) {
+		h, err := Handler(slog.New(slog.DiscardHandler), testAssets, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, prefix := range []string{"/assets/", "/api/"} {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			req.URL.Path = prefix + suffix
+			if !strings.HasPrefix(path.Clean(req.URL.Path), prefix) {
+				continue
+			}
+
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if strings.Contains(rec.Body.String(), indexHTML) {
+				t.Fatalf("served index for %q", req.URL.Path)
+			}
+		}
+	})
 }

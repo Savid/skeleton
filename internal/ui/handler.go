@@ -66,6 +66,13 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+
+		return
+	}
+
 	name := strings.TrimPrefix(p, "/")
 	if name == "" || name == "index.html" {
 		h.serveIndex(w, r)
@@ -75,7 +82,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	f, err := h.assets.Open(name)
 	if err != nil {
-		if path.Ext(name) != "" {
+		if name == "assets" || strings.HasPrefix(name, "assets/") || path.Ext(name) != "" {
 			http.NotFound(w, r)
 
 			return
@@ -89,7 +96,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	stat, err := f.Stat()
 	if err != nil || stat.IsDir() {
-		h.serveIndex(w, r)
+		http.NotFound(w, r)
 
 		return
 	}

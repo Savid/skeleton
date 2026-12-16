@@ -1,1 +1,1 @@
-export { useEventStream, type StreamConnection } from './useEventStream';
+export { StreamConnectionContext, useEventStream, type StreamConnection } from './useEventStream';

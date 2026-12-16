@@ -6,6 +6,7 @@ package rest
 type OperationName = string
 
 const (
-	GetConfigOperation OperationName = "GetConfig"
-	GetHealthOperation OperationName = "GetHealth"
+	GetConfigOperation    OperationName = "GetConfig"
+	GetHealthOperation    OperationName = "GetHealth"
+	StreamEventsOperation OperationName = "StreamEvents"
 )
