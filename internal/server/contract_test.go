@@ -91,7 +91,8 @@ func serveExample(t *testing.T, h http.Handler, method, target, body string, res
 
 	for _, response := range responses {
 		if _, stream := responseContent(response)["text/event-stream"]; stream {
-			// End the stream once ogen has committed the response headers.
+			// A cancelled context ends the stream after ogen writes its headers,
+			// since the first send sees ctx.Err().
 			cancel()
 		}
 	}
@@ -116,7 +117,7 @@ func checkSuccess(t *testing.T, rec *httptest.ResponseRecorder, responses map[st
 	}
 
 	if rec.Code/100 != 2 || !ok {
-		t.Fatalf("expected a declared success response, got %d", rec.Code)
+		t.Fatalf("expected a declared success response, got %d %s (an operation with parameters or a body needs a request example)", rec.Code, rec.Body.String())
 	}
 
 	content := responseContent(response)

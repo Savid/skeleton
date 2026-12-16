@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ogen-go/ogen/ogenerrors"
+
 	"github.com/savid/skeleton/api/rest"
 )
 
@@ -44,8 +46,14 @@ func (a *operations) GetConfig(context.Context) (*rest.Config, error) {
 	return a.config(), nil
 }
 
-// NewError turns an unexpected handler error into a 500 problem.
+// NewError answers a request ogen could not decode as a 4xx problem, and
+// turns any other handler error into a 500 problem. Since ogen 1.27, bad
+// parameters and request bodies arrive here rather than at handleError.
 func (a *operations) NewError(ctx context.Context, err error) *rest.ProblemStatusCode {
+	if code := ogenerrors.ErrorCode(err); code < http.StatusInternalServerError {
+		return problem(code, err.Error())
+	}
+
 	a.log.ErrorContext(ctx, "api handler failed", "error", err)
 
 	return problem(http.StatusInternalServerError, "")

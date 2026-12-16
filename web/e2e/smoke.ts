@@ -107,8 +107,9 @@ async function check(url: string): Promise<string[]> {
 
     if (fetchedConfig) problems.push('the first render fetched config instead of using the injected value');
     const response = await page.request.get(`${url}/api/v1/health`);
+    if (!response.ok()) throw new Error(`the health API answered ${response.status()}`);
     const health = (await response.json()) as { version: string; status: string };
-    if (!response.ok() || health.status !== 'ok') problems.push('the health API did not report ok');
+    if (health.status !== 'ok') problems.push('the health API did not report ok');
     await page.getByRole('main').getByText(health.version, { exact: true }).waitFor({ timeout: TIMEOUT_MS });
 
     // A client route falls back to the page, and the router renders its not-found page.

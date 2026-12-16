@@ -36,6 +36,9 @@ updates:
     cooldown:
       default-days: 3
     groups:
+      # A generator bump changes generated code, which needs `make generate`.
+      codegen:
+        patterns: ['github.com/ogen-go/*']
       go-modules:
         patterns: ['*']
         update-types: [minor, patch]
@@ -49,8 +52,18 @@ updates:
     cooldown:
       default-days: 3
     groups:
+      # Each group below moves together on major bumps too; the first match wins.
       storybook:
         patterns: ['storybook', '@storybook/*', 'eslint-plugin-storybook']
+      vitest:
+        patterns: ['vitest', '@vitest/*']
+      react:
+        patterns: ['react', 'react-dom', '@types/react', '@types/react-dom']
+      tanstack-router:
+        patterns: ['@tanstack/react-router', '@tanstack/router-plugin']
+      # A generator bump changes generated code, which needs `make generate`.
+      codegen:
+        patterns: ['@hey-api/*']
       web:
         patterns: ['*']
         update-types: [minor, patch]

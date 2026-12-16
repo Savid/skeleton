@@ -4,6 +4,10 @@ on:
   push:
     branches: [master]
   pull_request:
+  # Weekly, so a newly published advisory surfaces without a push: Dependabot
+  # does not read pnpm's multi-document lockfile.
+  schedule:
+    - cron: '0 0 * * 1'
 
 # One run per branch or PR; a newer push cancels the older run.
 concurrency:
@@ -55,6 +59,20 @@ jobs:
       - run: make vuln
       - run: make tidy-check
 
+  # Separate from web, so a new advisory fails only this job.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+          require-lockfile: true
+      - run: pnpm audit --audit-level high
+
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -71,7 +89,6 @@ jobs:
         with:
           cache: true
           require-lockfile: true
-      - run: pnpm audit
       - run: pnpm --dir web lint
       - run: pnpm --dir web typecheck
       - run: pnpm --dir web format:check

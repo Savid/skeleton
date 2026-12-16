@@ -60,8 +60,10 @@ make build WEB=1    # build the binary with the real UI embedded
   `default` response is the RFC 9457 `Problem`. A handler returns
   `problem(status, detail)` as its error for a client error; any other error
   is logged and answered as a 500.
-- ogen generates the SSE route, sender and encoder. Implement events in
-  `internal/server/stream.go` and validate them in `web/src/hooks/useEventStream`.
+- ogen generates the SSE route, sender and encoder. To add an event, add its
+  schema to the stream's response in the spec, run `make generate`, send it
+  from `internal/server/stream.go` and handle it in
+  `web/src/hooks/useEventStream`.
   For operations with path parameters or a request body, provide an example
   keyed by operation ID in `TestEveryOperationIsServed`.
 - Before routing (`internal/server/security.go`), a request whose Host is not

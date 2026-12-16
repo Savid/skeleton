@@ -27,12 +27,15 @@ overrides:
   # @hey-api/json-schema-ref-parser pins js-yaml 4.2.0 exactly, which has
   # quadratic-CPU advisories fixed in 4.3.2. Drop once it moves past that.
   '@hey-api/json-schema-ref-parser>js-yaml': 4.3.2
-  # @hey-api/shared pins both below their security fixes.
-  'cross-spawn@7.0.6': 7.1.2
+  # @hey-api/shared pins both below their security fixes. Drop once it moves
+  # past cross-spawn 7.0.6 and semver 7.8.4.
+  '@hey-api/shared>cross-spawn': 7.1.2
   '@hey-api/shared>semver': 7.8.6
   # The optional tsgo backend needs 7.1. We use the standard ESLint backend.
-  '@typescript-eslint/typescript-estree>@typescript/native:peer': '>=7.0'
+  # Drop once typescript-estree accepts 7.0.
+  '@typescript-eslint/typescript-estree>@typescript/native:peer': '^7.0.0'
   # The CSF3 loader uses the same worker API on MSW 3, covered by both themes.
+  # Drop once msw-storybook-addon declares msw 3.
   'msw-storybook-addon>msw:peer': '^2 || ^3'
 
 permissions:

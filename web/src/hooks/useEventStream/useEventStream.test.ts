@@ -73,7 +73,10 @@ describe('useEventStream', () => {
 
     act(() => vi.advanceTimersByTime(10_000));
     act(() => source.emit('health', healthFixture));
-    act(() => vi.advanceTimersByTime(14_999));
+    act(() => vi.advanceTimersByTime(10_000));
+    // An invalid event does not count as a snapshot.
+    act(() => source.emit('health', {}));
+    act(() => vi.advanceTimersByTime(4_999));
     expect(result.current).toBe('live');
 
     act(() => vi.advanceTimersByTime(1));

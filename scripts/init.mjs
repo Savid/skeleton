@@ -23,6 +23,15 @@ if (!readFileSync('go.mod', 'utf8').startsWith('module github.com/savid/skeleton
   throw new Error('This checkout has already been initialized');
 }
 
+// make generate and make fmt run after the rename; fail before it if they cannot.
+for (const tool of ['go', 'golangci-lint']) {
+  try {
+    execFileSync(tool, ['version'], { stdio: 'ignore' });
+  } catch {
+    throw new Error(`${tool} is not on PATH; install the versions in .tool-versions`);
+  }
+}
+
 const target = `cmd/${name}d`;
 if (existsSync(target)) throw new Error(`${target} already exists`);
 

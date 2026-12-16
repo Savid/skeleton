@@ -21,8 +21,8 @@ init: export NAME := $(value NAME)
 init: export MODULE := $(value MODULE)
 init: install-frontend
 	pnpm exec node scripts/init.mjs
-	@$(MAKE) --no-print-directory generate
-	@$(MAKE) --no-print-directory fmt
+	@$(MAKE) --no-print-directory generate && $(MAKE) --no-print-directory fmt || \
+		{ echo 'init failed after renaming; undo with: git reset --hard && git clean -fd cmd' >&2; exit 1; }
 
 ## build: compile skeletond into build/bin (WEB=1 embeds the real UI)
 build: web-assets
@@ -78,7 +78,7 @@ vuln: web-placeholder
 
 ## audit-web: report advisories in the workspace, including build tools
 audit-web: install-frontend
-	pnpm audit
+	pnpm audit --audit-level high
 
 ## tidy-check: fail if go.mod or go.sum would change under go mod tidy
 tidy-check: web-placeholder

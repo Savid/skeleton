@@ -34,7 +34,7 @@ pnpm format
 - Placement: used by one page → `src/pages/<section>/components/<Name>.tsx`
   or `src/pages/<section>/hooks/`; used by more → `src/components/<Category>/<Name>/`
   or `src/hooks/use<Name>/`, with an `index.ts` that exports only the component
-  or hook.
+  or hook (and a context the hook provides).
 - A component or page is `<Name>.tsx`, `<Name>.types.ts` (props, with doc
   comments), `<Name>.test.tsx` and `<Name>.stories.tsx`.
 - `src/lib/`: modules without React (client setup, config, formatting,

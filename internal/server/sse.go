@@ -6,6 +6,10 @@ import (
 	"time"
 )
 
+// sseWriteTimeout bounds each stream write and flush, so a stalled client
+// cannot hold a connection open past shutdownTimeout. Keep it shorter.
+const sseWriteTimeout = 5 * time.Second
+
 // ogen flushes the headers and each SSE frame. Bound each write through
 // its flush, leaving the connection free to idle between events.
 func withStreamDeadlines(next http.Handler) http.Handler {
@@ -42,7 +46,7 @@ func (w *streamWriter) deadline(at time.Time) error {
 
 func (w *streamWriter) Write(p []byte) (int, error) {
 	if w.streaming {
-		if err := w.deadline(time.Now().Add(5 * time.Second)); err != nil {
+		if err := w.deadline(time.Now().Add(sseWriteTimeout)); err != nil {
 			return 0, err
 		}
 	}
@@ -55,7 +59,7 @@ func (w *streamWriter) FlushError() error {
 		return w.rc.Flush()
 	}
 
-	if err := w.deadline(time.Now().Add(5 * time.Second)); err != nil {
+	if err := w.deadline(time.Now().Add(sseWriteTimeout)); err != nil {
 		return err
 	}
 

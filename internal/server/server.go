@@ -20,7 +20,9 @@ import (
 	"github.com/savid/skeleton/internal/ui"
 )
 
-const shutdownTimeout = 5 * time.Second
+// shutdownTimeout outlasts sseWriteTimeout, so a write blocked on a stalled
+// stream client fails before shutdown gives up.
+const shutdownTimeout = 10 * time.Second
 
 // Config holds what the server needs to start.
 type Config struct {
@@ -35,7 +37,8 @@ type Config struct {
 	// Version is reported by the health and config endpoints.
 	Version string
 	// StreamInterval is how often the event stream repeats its health event.
-	// Zero takes the default of 5 s.
+	// Zero takes the default of 5 s. Keep it under the client's 15 s stale
+	// timeout in useEventStream, or the client drops a healthy stream.
 	StreamInterval time.Duration
 	// Now returns the current time; nil takes time.Now. Tests set it.
 	Now func() time.Time
@@ -172,7 +175,8 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	return nil
 }
 
-// handleError answers requests ogen could not decode, as problems.
+// handleError answers the errors ogen keeps from NewError, such as an
+// unimplemented operation or a response that failed to encode, as problems.
 func (s *Server) handleError(ctx context.Context, w http.ResponseWriter, _ *http.Request, err error) {
 	code := ogenerrors.ErrorCode(err)
 	if code >= http.StatusInternalServerError {
