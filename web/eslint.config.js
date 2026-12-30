@@ -43,14 +43,17 @@ export default defineConfig(
       'react-refresh': reactRefresh,
     },
     rules: {
-      // eslint-plugin-react-hooks owns hooks correctness; @eslint-react's
-      // overlapping rules are off so nothing reports twice.
+      // eslint-plugin-react-hooks owns the two classic hooks rules, so
+      // @eslint-react's copies are off. The compiler rules below also share
+      // names with @eslint-react rules; those stay on, although some code is
+      // reported twice, because each plugin catches cases the other misses.
       '@eslint-react/rules-of-hooks': 'off',
       '@eslint-react/exhaustive-deps': 'off',
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
       // React Compiler static analysis: the compiler runs in the build, the
-      // tests and Storybook, and these rules keep code it can compile.
+      // tests and Storybook, and these rules report most code it would skip
+      // (not all: it skips try/finally silently).
       'react-hooks/preserve-manual-memoization': 'error',
       'react-hooks/immutability': 'error',
       'react-hooks/refs': 'error',
