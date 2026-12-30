@@ -12,6 +12,9 @@ const config: StorybookConfig = {
       builder: { viteConfigPath: resolve(import.meta.dirname, 'vite.config.ts') },
     },
   },
+  // Docgen reads components with the compiler that typechecks them; `typescript`
+  // is TypeScript 6, kept for typescript-eslint.
+  typescript: { docgenSpecifier: '@typescript/native' },
   core: {
     disableTelemetry: true,
   },

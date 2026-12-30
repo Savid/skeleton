@@ -78,6 +78,10 @@ pnpm format
   pages per theme (four total). Browser test scripts raise
   `VITEST_CHROMIUM_GC_DISK_THRESHOLD_GB` so Vitest's Linux workaround collects
   Chromium garbage after each file; shared memory in a tmpfs `/tmp` uses RAM.
+- Do not start or stop containers (`make image` included) while story tests
+  run: the network change makes Chromium abort requests, localhost included,
+  and a story file fails with `Failed to fetch dynamically imported module`,
+  or the run hangs.
 - Unit tests render through `@/test-utils` (`render`, `renderHook`: a fresh
   query client and the app's routes) and add MSW handlers with
   `server.use(...)`; an unmocked request fails. `FakeEventSource` stands in

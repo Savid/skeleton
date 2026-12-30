@@ -12,18 +12,19 @@
 # Web UI: built first so the Go binary can embed it. The pnpm image holds a
 # standalone pnpm and no Node; pnpm installs the Node that package.json pins
 # (devEngines, checksummed in pnpm-lock.yaml) and runs the build with it.
-FROM --platform=$BUILDPLATFORM ghcr.io/pnpm/pnpm:12.29.0@sha256:c1e1c5314d3d41c540c138073b33094f482ebbff3e8b6f80e3ad62157664377c AS web
+FROM --platform=$BUILDPLATFORM ghcr.io/pnpm/pnpm:12.31.0@sha256:e995993dd0438c025b50b4aa23206755956c391793a3ee3ad84afe34e843a881 AS web
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY web/package.json web/
-# The store, and pnpm's cache of lockfile checks, persist between builds.
+COPY web/ web/
+# The store, and pnpm's cache of lockfile checks, persist between builds. pnpm
+# links Node from the store, which is mounted for this step alone, so the build
+# shares the step with the install.
 RUN --mount=type=cache,id=skeleton-pnpm-store,target=/var/cache/pnpm \
     --mount=type=cache,id=skeleton-pnpm-cache,target=/root/.cache/pnpm \
-    pnpm install --frozen-lockfile --store-dir /var/cache/pnpm
-COPY web/ web/
-RUN pnpm --dir web build
+    pnpm install --frozen-lockfile --store-dir /var/cache/pnpm && \
+    pnpm --dir web build
 
-FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS go
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS go
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod \
