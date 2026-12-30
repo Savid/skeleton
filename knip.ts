@@ -7,9 +7,6 @@ export default {
     css: (text: string): string => [...text.matchAll(/(?<=@)import[^;]+/g)].join('\n'),
     mdx: (text: string): string => [...text.matchAll(/^import\s[^;]+;?$/gm)].map(m => m[0]).join('\n'),
   },
-  // CI runs package scripts as `pnpm --dir web <script>`, which knip reads as
-  // bare binaries; every name here is a script in web/package.json.
-  ignoreBinaries: ['lint', 'typecheck', 'build-storybook'],
   workspaces: {
     '.': { entry: ['scripts/init.mjs'] },
     web: {

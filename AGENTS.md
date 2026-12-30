@@ -23,9 +23,10 @@ make build WEB=1    # build the binary with the real UI embedded
 - `make generate-check` compares generated code with git, so it fails until
   regenerated code is committed.
 - Toolchain pins, each bumped in every place it appears: Go in `go.mod`,
-  `.tool-versions` and the `Dockerfile`; golangci-lint in `.tool-versions` and
-  CI; Node in `package.json` `devEngines.runtime` only (pnpm installs it and
-  runs every pnpm command and script with it, `make` included; CI reads it);
+  `.tool-versions` and the `Dockerfile`; golangci-lint in `.tool-versions`
+  only (CI reads it); Node in `package.json` `devEngines.runtime` only (pnpm
+  installs it and runs every pnpm command and script with it, `make` included;
+  CI reads it);
   pnpm in `packageManager` (not `devEngines.packageManager`, which a global
   pnpm 10 ignores, so it never switches) and the `Dockerfile`. Images, the
   Dockerfile frontend included, are pinned by tag and digest, actions by
